@@ -9,13 +9,35 @@ OPENSCAD_CONDA finds harfbuzz and glib by their files, leaves out
 CGAL_USE_GMPXX (only CGAL::Gmpq is used, over GMP's C interface), and keeps the Unix
 layout (bin/ + share/openscad, which the Windows build already searches:
 PlatformUtils.cc, "../share/openscad", the MSYS2 location), putting
-openscad.exe on conda's PATH in Library\bin.
+openscad.exe on conda's PATH in Library\bin. Under MSVC it also builds
+one console program -- no GUI subsystem, no openscad.com wrapper at the
+prefix root -- and links without a manifest of its own, the resource
+file carrying OpenSCAD's (two collide: CVT1100).
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 17b5044c..b5bc9def 100644
+index 17b5044c..b2973a2c 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -508,23 +508,46 @@ if (MSVC)
+@@ -394,10 +394,17 @@ else()
+   set(SUFFIX_WITH_DASH "")
+ endif()
+ 
+-if (MXECROSS OR WIN32)
++if ((MXECROSS OR WIN32) AND NOT OPENSCAD_CONDA)
+   add_subdirectory(winconsole)
+   set_property(TARGET OpenSCADExe PROPERTY WIN32_EXECUTABLE ON)
+ endif()
++if (MSVC AND OPENSCAD_CONDA)
++  # A headless build is one console program, openscad.exe, with no GUI
++  # subsystem and no openscad.com wrapper. Its manifest comes from
++  # openscad_win32.rc (RT_MANIFEST 1); the linker's own would duplicate it
++  # (CVT1100 "duplicate resource. type:MANIFEST").
++  target_link_options(OpenSCADExe PRIVATE /MANIFEST:NO)
++endif()
+ 
+ set(OPENSCAD_LIB_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/objects")
+ file(MAKE_DIRECTORY ${OPENSCAD_LIB_OUTPUT_DIR})
+@@ -508,23 +515,46 @@ if (MSVC)
    target_link_libraries(svg PUBLIC Eigen3::Eigen)
    message(STATUS "Eigen: ${Eigen3_VERSION}")
  
@@ -69,7 +91,7 @@ index 17b5044c..b5bc9def 100644
  
    find_package(double-conversion CONFIG REQUIRED)
    target_link_libraries(OpenSCADLibInternal PUBLIC double-conversion::double-conversion)
-@@ -610,7 +633,11 @@ if(ENABLE_CGAL)
+@@ -610,7 +640,11 @@ if(ENABLE_CGAL)
    # Enabling CGAL assertions is necessary for us to catch them before they cause a crash
    # on bad geometry input.
    target_compile_definitions(OpenSCADLibInternal PUBLIC CGAL_DEBUG)
@@ -82,7 +104,7 @@ index 17b5044c..b5bc9def 100644
    if(TARGET CGAL::CGAL)
      target_link_libraries(OpenSCADLibInternal PUBLIC CGAL::CGAL CGAL::CGAL_Core)
      message(STATUS "CGAL: Using target CGAL::CGAL CGAL::CGAL_Core")
-@@ -1724,7 +1751,7 @@ configure_file(${RESOURCE_DIR}/common.qrc.in ${RESOURCE_DIR}/common.qrc)
+@@ -1724,7 +1758,7 @@ configure_file(${RESOURCE_DIR}/common.qrc.in ${RESOURCE_DIR}/common.qrc)
  configure_file(${RESOURCE_DIR}/mac.qrc.in ${RESOURCE_DIR}/mac.qrc)
  
  # Installation
