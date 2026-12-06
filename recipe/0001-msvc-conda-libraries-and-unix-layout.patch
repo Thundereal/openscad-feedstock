@@ -3,15 +3,16 @@ MSVC: build against conda-forge's libraries, install in the Unix layout
 OpenSCAD's MSVC branch assumes vcpkg: static Boost, harfbuzz's CMake
 config, glib's pkg-config file, and the program with its resources at the
 prefix root. conda-forge ships Boost shared, a harfbuzz-config.cmake that
-is broken on Windows (backslashes read as escapes), and no glib-2.0.pc on
-Windows. So: a Boost_USE_STATIC_LIBS given on the command line wins, and
-OPENSCAD_CONDA finds harfbuzz and glib by their files and keeps the Unix
+is broken on Windows (backslashes read as escapes), no glib-2.0.pc and no
+gmpxx.h on Windows. So: a Boost_USE_STATIC_LIBS given on the command line wins, and
+OPENSCAD_CONDA finds harfbuzz and glib by their files, leaves out
+CGAL_USE_GMPXX (only CGAL::Gmpq is used, over GMP's C interface), and keeps the Unix
 layout (bin/ + share/openscad, which the Windows build already searches:
 PlatformUtils.cc, "../share/openscad", the MSYS2 location), putting
 openscad.exe on conda's PATH in Library\bin.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 17b5044c..bfa309db 100644
+index 17b5044c..b5bc9def 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -508,23 +508,46 @@ if (MSVC)
@@ -68,7 +69,20 @@ index 17b5044c..bfa309db 100644
  
    find_package(double-conversion CONFIG REQUIRED)
    target_link_libraries(OpenSCADLibInternal PUBLIC double-conversion::double-conversion)
-@@ -1724,7 +1747,7 @@ configure_file(${RESOURCE_DIR}/common.qrc.in ${RESOURCE_DIR}/common.qrc)
+@@ -610,7 +633,11 @@ if(ENABLE_CGAL)
+   # Enabling CGAL assertions is necessary for us to catch them before they cause a crash
+   # on bad geometry input.
+   target_compile_definitions(OpenSCADLibInternal PUBLIC CGAL_DEBUG)
+-  target_compile_definitions(OpenSCADLibInternal PUBLIC CGAL_USE_GMPXX)
++  if(NOT OPENSCAD_CONDA)
++    # conda-forge's Windows gmp has no gmpxx.h, and nothing here needs the
++    # C++ interface: CGAL::Gmpq wraps the C one.
++    target_compile_definitions(OpenSCADLibInternal PUBLIC CGAL_USE_GMPXX)
++  endif()
+   if(TARGET CGAL::CGAL)
+     target_link_libraries(OpenSCADLibInternal PUBLIC CGAL::CGAL CGAL::CGAL_Core)
+     message(STATUS "CGAL: Using target CGAL::CGAL CGAL::CGAL_Core")
+@@ -1724,7 +1751,7 @@ configure_file(${RESOURCE_DIR}/common.qrc.in ${RESOURCE_DIR}/common.qrc)
  configure_file(${RESOURCE_DIR}/mac.qrc.in ${RESOURCE_DIR}/mac.qrc)
  
  # Installation
@@ -77,3 +91,16 @@ index 17b5044c..bfa309db 100644
    set(OPENSCAD_BINDIR ".")
    set(OPENSCAD_INSTALL_RESOURCEDIR ".")
  else()
+diff --git a/src/geometry/cgal/cgalutils-kernel.cc b/src/geometry/cgal/cgalutils-kernel.cc
+index 0c913cc7..27f23d4e 100644
+--- a/src/geometry/cgal/cgalutils-kernel.cc
++++ b/src/geometry/cgal/cgalutils-kernel.cc
+@@ -1,6 +1,8 @@
+ // Portions of this file are Copyright 2021 Google LLC, and licensed under GPL2+. See COPYING.
+ #include <CGAL/Cartesian_converter.h>
++#ifdef CGAL_USE_GMPXX
+ #include <CGAL/gmpxx.h>
++#endif
+ 
+ #include "geometry/cgal/cgalutils.h"
+ 
