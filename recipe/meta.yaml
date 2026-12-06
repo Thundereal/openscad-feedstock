@@ -1,0 +1,102 @@
+{% set name = "openscad" %}
+# The upstream tag 2026.11-RC1 (2026-11-22, on master). conda orders
+# 2026.11rc1 below 2026.11, so the final release replaces it in a solve.
+{% set version = "2026.11rc1" %}
+{% set upstream_version = "2026.11-RC1" %}
+{% set commit = "2127234b37d77786a7b5b49b4493b37606c96cd5" %}
+# The submodules that commit pins; conda-forge has neither manifold nor
+# Clipper2 as a C++ library.
+{% set manifold_commit = "ce50d78021d64507f89e8c9fc2c2e51018117857" %}
+{% set clipper2_commit = "c7f820f6a03fa91f189b866d27bf40dfe47abaa6" %}
+{% set sanitizers_commit = "bcb1fc68616e9645ca5acea2992412606373ab04" %}
+
+package:
+  name: {{ name|lower }}
+  version: {{ version }}
+
+source:
+  - url: https://github.com/openscad/openscad/archive/{{ commit }}.tar.gz
+    sha256: 92d996bcb8653b9be8cd4040baea2676fab3efc072e33000044020d34472aff3
+  - url: https://github.com/elalish/manifold/archive/{{ manifold_commit }}.tar.gz
+    sha256: c7b3626593380866b599f7b5927de857d4780e94fdb97bf2f015a879d7084537
+    folder: submodules/manifold
+  - url: https://github.com/PolyClipping/Clipper2/archive/{{ clipper2_commit }}.tar.gz
+    sha256: 399e712bd653a85e1507fbb02de8032d264e235a8e62e7028cee91f0490418b6
+    folder: submodules/Clipper2
+  - url: https://github.com/arsenm/sanitizers-cmake/archive/{{ sanitizers_commit }}.tar.gz
+    sha256: 98f25152be7305263189e1167c7b65a79328b335d1cf4861f592318a36d031ae
+    folder: submodules/sanitizers-cmake
+
+build:
+  number: 0
+  script_env:
+    - OPENSCAD_VERSION={{ upstream_version }}
+    - OPENSCAD_COMMIT={{ commit[:9] }}
+
+requirements:
+  build:
+    - {{ compiler("c") }}
+    - {{ compiler("cxx") }}
+    - {{ stdlib("c") }}
+    - cmake
+    - ninja
+    - pkg-config
+    - gettext-tools # msgfmt, for the translations built after the link
+    - flex          # [not win]
+    - bison         # [not win]
+    - winflexbison  # [win]
+  host:
+    - cgal-cpp
+    - gmp
+    - mpfr
+    - libboost-devel
+    - eigen
+    - harfbuzz
+    - fontconfig
+    - expat         # fontconfig's pkg-config file requires it
+    - freetype
+    - glib
+    - double-conversion
+    - libzip
+    - libxml2-devel # the headers; libxml2 alone is the runtime
+    - lib3mf
+    - tbb-devel
+    - zlib
+  run:
+    # lib3mf carries no run_exports: without this, lib3mf.so.2 is missing
+    - {{ pin_compatible('lib3mf', max_pin='x') }}
+
+test:
+  files:
+    - test/cube.scad
+  commands:
+    - openscad --version
+    # As ThunderealCAD calls it: an absolute output path (OpenSCAD writes a
+    # relative .csg next to the INPUT file, not into the working directory),
+    # and the CSG on stdout for its pipe transfer.
+    - openscad -o "${PWD}/cube.csg" test/cube.scad    # [not win]
+    - openscad -o "%CD%\cube.csg" test\cube.scad    # [win]
+    - openscad --export-format csg -o - test/cube.scad > piped.csg
+    - openscad -o cube.stl test/cube.scad
+    - test -s cube.csg && test -s piped.csg && test -s cube.stl    # [not win]
+    - grep -q "difference()" cube.csg    # [not win]
+    - if not exist cube.csg exit 1    # [win]
+    - if not exist piped.csg exit 1    # [win]
+    - if not exist cube.stl exit 1    # [win]
+
+about:
+  home: https://openscad.org/
+  summary: OpenSCAD's command line, without its GUI, for ThunderealCAD's OpenSCAD import
+  description: |
+    OpenSCAD, the programmer's solid 3D CAD modeller, built headless: the
+    command-line program only, with no Qt GUI and no OpenGL, so that it can
+    sit next to any Qt in an environment. ThunderealCAD's OpenSCAD import
+    runs it as an external program to turn .scad files into CSG.
+  license: GPL-2.0-or-later
+  license_file: COPYING
+  doc_url: https://openscad.org/documentation.html
+  dev_url: https://github.com/openscad/openscad
+
+extra:
+  recipe-maintainers:
+    - realthunder

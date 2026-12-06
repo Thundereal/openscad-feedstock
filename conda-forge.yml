@@ -1,0 +1,18 @@
+conda_build:
+  pkg_format: '2'
+# not a conda-forge feedstock: its name is on no list of theirs to validate
+# against (as openfoam-feedstock and freecad-rt-feedstock)
+conda_forge_output_validation: false
+github:
+  user_or_org: Thundereal
+  branch_name: main
+  tooling_branch_name: main
+provider:
+  # On GitHub Actions, as openfoam-feedstock: this org has no Azure set-up.
+  # linux_aarch64 is to come.
+  linux_64: github_actions
+  linux_aarch64: None
+  linux_ppc64le: None
+  osx_64: None
+  osx_arm64: github_actions
+  win_64: github_actions
