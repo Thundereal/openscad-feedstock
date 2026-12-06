@@ -1,0 +1,39 @@
+wmain: vectors instead of variable-length arrays
+
+src/main_wrapper.cc's Windows wmain() builds argv in variable-length
+arrays, a GCC extension: MinGW accepts it, MSVC stops with C2131
+"expression did not evaluate to a constant" and C3863. std::vector does
+the same on every compiler. Upstream master (72384698) still has the
+arrays.
+
+diff --git a/src/main_wrapper.cc b/src/main_wrapper.cc
+index aa4e7505..19bf22b7 100644
+--- a/src/main_wrapper.cc
++++ b/src/main_wrapper.cc
+@@ -26,20 +26,22 @@ int main(int argc, char **argv)
+ #include <boost/nowide/convert.hpp>
+ #include <cstddef>
+ #include <string>
++#include <vector>
+ 
+ // wmain gets arguments as wide character strings, which is the way that Windows likes to provide
+ // non-ASCII arguments.  Convert them to UTF-8 strings and call the traditional main().
+ int wmain(int argc, wchar_t **argv)
+ {
+-  char *argv8[argc + 1];
+-  std::string argvString[argc];
++  // Vectors, not variable-length arrays: those are a GCC extension, and MSVC
++  // rejects them (C2131).
++  std::vector<std::string> argvString(argc);
++  std::vector<char *> argv8(argc + 1, nullptr);
+ 
+   for (int i = 0; i < argc; i++) {
+     argvString[i] = boost::nowide::narrow(argv[i]);
+     argv8[i] = argvString[i].data();
+   }
+-  argv8[argc] = NULL;
+ 
+-  return (main(argc, argv8));
++  return (main(argc, argv8.data()));
+ }
+ #endif
