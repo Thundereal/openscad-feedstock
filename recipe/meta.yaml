@@ -18,8 +18,8 @@ source:
   - url: https://github.com/openscad/openscad/archive/{{ commit }}.tar.gz
     sha256: 92d996bcb8653b9be8cd4040baea2676fab3efc072e33000044020d34472aff3
     patches:
-      # shared Boost and bin/ + share/openscad under MSVC; no effect elsewhere
-      - 0001-msvc-shared-boost-and-unix-layout.patch
+      # MSVC: conda-forge's Boost, harfbuzz and glib; bin/ + share/openscad. No effect elsewhere
+      - 0001-msvc-conda-libraries-and-unix-layout.patch
   - url: https://github.com/elalish/manifold/archive/{{ manifold_commit }}.tar.gz
     sha256: c7b3626593380866b599f7b5927de857d4780e94fdb97bf2f015a879d7084537
     folder: submodules/manifold

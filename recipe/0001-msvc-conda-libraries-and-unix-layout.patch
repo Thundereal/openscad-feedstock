@@ -1,0 +1,79 @@
+MSVC: build against conda-forge's libraries, install in the Unix layout
+
+OpenSCAD's MSVC branch assumes vcpkg: static Boost, harfbuzz's CMake
+config, glib's pkg-config file, and the program with its resources at the
+prefix root. conda-forge ships Boost shared, a harfbuzz-config.cmake that
+is broken on Windows (backslashes read as escapes), and no glib-2.0.pc on
+Windows. So: a Boost_USE_STATIC_LIBS given on the command line wins, and
+OPENSCAD_CONDA finds harfbuzz and glib by their files and keeps the Unix
+layout (bin/ + share/openscad, which the Windows build already searches:
+PlatformUtils.cc, "../share/openscad", the MSYS2 location), putting
+openscad.exe on conda's PATH in Library\bin.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 17b5044c..bfa309db 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -508,23 +508,46 @@ if (MSVC)
+   target_link_libraries(svg PUBLIC Eigen3::Eigen)
+   message(STATUS "Eigen: ${Eigen3_VERSION}")
+ 
+-  set(Boost_USE_STATIC_LIBS TRUE)
++  if(NOT DEFINED Boost_USE_STATIC_LIBS)
++    set(Boost_USE_STATIC_LIBS TRUE)
++  endif()
+   find_package(Boost 1.70 REQUIRED COMPONENTS regex program_options)
+   message(STATUS "Boost: ${Boost_VERSION}")
+   target_compile_definitions(OpenSCADLibInternal PRIVATE BOOST_DLL_USE_STD_FS)
+   target_link_libraries(OpenSCADLibInternal PUBLIC Boost::headers Boost::regex Boost::program_options)
+   target_link_libraries(svg PUBLIC Boost::headers)
+ 
+-  find_package(harfbuzz CONFIG REQUIRED)
+-  find_path(HARFBUZZ_INCLUDE_DIRS harfbuzz)
+-  target_include_directories(OpenSCADLibInternal SYSTEM PUBLIC ${HARFBUZZ_INCLUDE_DIRS}/harfbuzz)
+-  target_link_libraries(OpenSCADLibInternal PUBLIC harfbuzz::harfbuzz)
++  if(OPENSCAD_CONDA)
++    # conda-forge's harfbuzz-config.cmake is broken on Windows (its prefix is
++    # written with backslashes that CMake reads as escapes): find the files.
++    find_path(HARFBUZZ_INCLUDE_DIRS harfbuzz/hb.h REQUIRED)
++    find_library(HARFBUZZ_LIBRARY harfbuzz REQUIRED)
++    target_include_directories(OpenSCADLibInternal SYSTEM PUBLIC ${HARFBUZZ_INCLUDE_DIRS}/harfbuzz)
++    target_link_libraries(OpenSCADLibInternal PUBLIC ${HARFBUZZ_LIBRARY})
++  else()
++    find_package(harfbuzz CONFIG REQUIRED)
++    find_path(HARFBUZZ_INCLUDE_DIRS harfbuzz)
++    target_include_directories(OpenSCADLibInternal SYSTEM PUBLIC ${HARFBUZZ_INCLUDE_DIRS}/harfbuzz)
++    target_link_libraries(OpenSCADLibInternal PUBLIC harfbuzz::harfbuzz)
++  endif()
+ 
+   find_package(Fontconfig)
+   target_link_libraries(OpenSCADLibInternal PUBLIC Fontconfig::Fontconfig)
+ 
+-  pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0)
+-  target_link_libraries(OpenSCADLibInternal PUBLIC PkgConfig::GLIB2)
++  if(OPENSCAD_CONDA)
++    # conda-forge's glib ships no glib-2.0.pc on Windows; glibconfig.h comes
++    # from its glib package, under lib/glib-2.0/include.
++    find_path(GLIB2_INCLUDE_DIR glib.h PATH_SUFFIXES glib-2.0 REQUIRED)
++    find_path(GLIB2_CONFIG_INCLUDE_DIR glibconfig.h PATHS ${CMAKE_PREFIX_PATH}
++              PATH_SUFFIXES lib/glib-2.0/include REQUIRED)
++    find_library(GLIB2_LIBRARY glib-2.0 REQUIRED)
++    target_include_directories(OpenSCADLibInternal SYSTEM PUBLIC
++                               ${GLIB2_INCLUDE_DIR} ${GLIB2_CONFIG_INCLUDE_DIR})
++    target_link_libraries(OpenSCADLibInternal PUBLIC ${GLIB2_LIBRARY})
++  else()
++    pkg_check_modules(GLIB2 REQUIRED IMPORTED_TARGET glib-2.0)
++    target_link_libraries(OpenSCADLibInternal PUBLIC PkgConfig::GLIB2)
++  endif()
+ 
+   find_package(double-conversion CONFIG REQUIRED)
+   target_link_libraries(OpenSCADLibInternal PUBLIC double-conversion::double-conversion)
+@@ -1724,7 +1747,7 @@ configure_file(${RESOURCE_DIR}/common.qrc.in ${RESOURCE_DIR}/common.qrc)
+ configure_file(${RESOURCE_DIR}/mac.qrc.in ${RESOURCE_DIR}/mac.qrc)
+ 
+ # Installation
+-if(WIN32)
++if(WIN32 AND NOT OPENSCAD_CONDA)
+   set(OPENSCAD_BINDIR ".")
+   set(OPENSCAD_INSTALL_RESOURCEDIR ".")
+ else()
