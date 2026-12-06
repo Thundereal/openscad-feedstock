@@ -9,7 +9,8 @@ if [[ "${target_platform}" == linux-* ]]; then
     EXTRA_ARGS+=(-DCMAKE_CXX_STANDARD_LIBRARIES=-ldl)
 fi
 
-# Headless: no Qt, no OpenGL (NULLGL implies HEADLESS). No network: the
+# Headless: no Qt, no OpenGL (NULLGL implies HEADLESS), and on macOS a
+# plain bin/openscad rather than an app bundle (APPLE_UNIX). No network: the
 # manifold submodule falls back to downloading TBB and Clipper2 when it does
 # not find them, and a build that quietly did so would not be this recipe's.
 cmake -S . -B build -G Ninja ${CMAKE_ARGS} "${EXTRA_ARGS[@]}" \
@@ -20,6 +21,7 @@ cmake -S . -B build -G Ninja ${CMAKE_ARGS} "${EXTRA_ARGS[@]}" \
     -DOPENSCAD_VERSION="${OPENSCAD_VERSION}" \
     -DOPENSCAD_COMMIT="${OPENSCAD_COMMIT}" \
     -DHEADLESS=ON \
+    -DAPPLE_UNIX=ON \
     -DNULLGL=ON \
     -DEXPERIMENTAL=OFF \
     -DENABLE_TESTS=OFF \

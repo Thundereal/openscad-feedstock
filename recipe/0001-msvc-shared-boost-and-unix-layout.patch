@@ -1,0 +1,33 @@
+MSVC: let a build take shared Boost and a Unix install layout
+
+OpenSCAD's MSVC branch assumes vcpkg's static libraries and installs the
+program and its resources at the prefix root. conda-forge ships Boost
+shared, and conda's PATH is Library\bin: honour a Boost_USE_STATIC_LIBS
+given on the command line, and let OPENSCAD_UNIX_LAYOUT keep the Unix
+layout (bin/ + share/openscad), which the Windows build already searches
+(PlatformUtils.cc, "../share/openscad", the MSYS2 location).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 17b5044c..b6d9b658 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -508,7 +508,9 @@ if (MSVC)
+   target_link_libraries(svg PUBLIC Eigen3::Eigen)
+   message(STATUS "Eigen: ${Eigen3_VERSION}")
+ 
+-  set(Boost_USE_STATIC_LIBS TRUE)
++  if(NOT DEFINED Boost_USE_STATIC_LIBS)
++    set(Boost_USE_STATIC_LIBS TRUE)
++  endif()
+   find_package(Boost 1.70 REQUIRED COMPONENTS regex program_options)
+   message(STATUS "Boost: ${Boost_VERSION}")
+   target_compile_definitions(OpenSCADLibInternal PRIVATE BOOST_DLL_USE_STD_FS)
+@@ -1724,7 +1726,7 @@ configure_file(${RESOURCE_DIR}/common.qrc.in ${RESOURCE_DIR}/common.qrc)
+ configure_file(${RESOURCE_DIR}/mac.qrc.in ${RESOURCE_DIR}/mac.qrc)
+ 
+ # Installation
+-if(WIN32)
++if(WIN32 AND NOT OPENSCAD_UNIX_LAYOUT)
+   set(OPENSCAD_BINDIR ".")
+   set(OPENSCAD_INSTALL_RESOURCEDIR ".")
+ else()
